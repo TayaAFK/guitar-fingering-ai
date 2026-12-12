@@ -1,0 +1,6 @@
+requests
+pretty_midi
+mir_eval
+librosa
+numpy
+pytest
