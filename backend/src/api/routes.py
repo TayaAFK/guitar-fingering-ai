@@ -5,7 +5,14 @@ from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from src.api.deps import ServiceDep, CheckedUploadFile
-from src.api.schemas import StatusResponse, UploadResponse, notes_url, result_url, status_url
+from src.api.schemas import (
+    StatusResponse,
+    UploadResponse,
+    UrlUploadRequest,
+    notes_url,
+    result_url,
+    status_url,
+)
 from src.domain.errors import (
     DurationExceedError,
     EmptyUploadError,
@@ -13,7 +20,13 @@ from src.domain.errors import (
     QueueFullError,
     UploadTooLargeError,
 )
-from src.domain.models import TaskError, TaskStatus, ErrorCode, CLIENT_ERROR_CODES
+from src.domain.models import (
+    CLIENT_ERROR_CODES,
+    ErrorCode,
+    Task,
+    TaskError,
+    TaskStatus,
+)
 
 router = APIRouter()
 
@@ -49,6 +62,39 @@ async def upload_video(
             422, {"code": exc.code.value, "message": exc.message}
         ) from None
 
+    return _accepted(task)
+
+
+@router.post("/upload/url", status_code=202, response_model=UploadResponse)
+async def upload_video_url(payload: UrlUploadRequest, service: ServiceDep) -> UploadResponse:
+    """Принимает ссылку на видео (YouTube, RuTube, VK) и ставит задачу в очередь.
+
+    Ответ такой же, как у POST /upload: фронтенд потом просто опрашивает /status.
+    """
+    if not service.url_import_enabled:
+        raise HTTPException(
+            404,
+            {"code": "url_import_disabled", "message": "Importing by URL is disabled"},
+        )
+
+    try:
+        task = await service.submit_url(payload.url, payload.head_side)
+    except QueueFullError:
+        raise HTTPException(
+            503,
+            "The server is busy, please try again later",
+            headers={"Retry-After": "30"},
+        ) from None
+    except ProcessingError as exc:
+        status_code = 422 if exc.code in CLIENT_ERROR_CODES else 500
+        raise HTTPException(
+            status_code, {"code": exc.code.value, "message": exc.message}
+        ) from None
+
+    return _accepted(task)
+
+
+def _accepted(task: Task) -> UploadResponse:
     return UploadResponse(
         task_id=task.id,
         status=task.status,

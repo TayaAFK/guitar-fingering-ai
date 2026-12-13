@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.domain.models import Task, TaskError, TaskStage, TaskStatus
 
@@ -14,12 +15,18 @@ class UploadResponse(BaseModel):
     created_at: datetime
 
 
+class UrlUploadRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    head_side: Literal["left", "right"] = "left"
+
+
 class StatusResponse(BaseModel):
     task_id: str
     status: TaskStatus
     stage: TaskStage | None
     message: str
     filename: str | None
+    source_url: str | None = None
     size_bytes: int
     created_at: datetime
     started_at: datetime | None
@@ -36,6 +43,7 @@ class StatusResponse(BaseModel):
             stage=task.stage,
             message=describe(task),
             filename=task.filename,
+            source_url=task.source_url,
             size_bytes=task.size_bytes,
             created_at=task.created_at,
             started_at=task.started_at,
@@ -51,6 +59,7 @@ class StatusResponse(BaseModel):
 
 
 _STAGE_MESSAGES = {
+    TaskStage.DOWNLOADING: "Downloading the video from the source",
     TaskStage.EXTRACTING_AUDIO: "Extracting audio from the video",
     TaskStage.TRANSCRIBING: "Recognising notes, guitar type and hand position",
     TaskStage.FUSING: "Matching notes to strings and frets",

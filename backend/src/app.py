@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from src.api.routes import router
 from src.instrument import classifier
 from src.media import vision_runner
+from src.media.downloader import YtDlpDownloader, parse_allowed_hosts
 from src.media.modules import SideModule
 from src.media.pool import ProcessRunner
 from src.media.transcriber import BasicPitchTranscriber
@@ -54,6 +55,18 @@ def build_modules(settings: Settings) -> tuple[SideModule | None, SideModule | N
     return instrument, vision
 
 
+def build_downloader(settings: Settings) -> YtDlpDownloader | None:
+    if not settings.url_import_enabled:
+        return None
+    return YtDlpDownloader(
+        max_height=settings.download_max_height,
+        proxy=settings.download_proxy or None,
+        cookies_file=settings.youtube_cookies_file,
+        timeout=settings.download_timeout,
+        probe_timeout=settings.download_probe_timeout,
+    )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
@@ -77,11 +90,13 @@ async def lifespan(app: FastAPI):
         maximum_frequency=settings.bp_max_freq,
     )
     instrument, vision = build_modules(settings)
+    downloader = build_downloader(settings)
 
     app.state.modules = {
         "audio": {"status": "ok"},
         "instrument": _state(instrument),
         "vision": _state(vision),
+        "url_import": _url_import_state(downloader, settings.url_import_enabled),
     }
     for name, state in app.state.modules.items():
         logger.info("module %-10s %s", name, state)
@@ -90,6 +105,9 @@ async def lifespan(app: FastAPI):
         repository, files, transcriber, settings.ffmpeg_timeout, instrument, vision,
         pitch_offset=settings.pitch_offset,
         midi_written_pitch=settings.midi_written_pitch,
+        downloader=downloader,
+        download_bytes_limit=settings.upload_bytes_limit,
+        video_duration_limit=settings.video_duration_limit,
         note_filter=(
             {
                 "max_finger_dist": settings.note_filter_max_finger_dist,
@@ -102,7 +120,13 @@ async def lifespan(app: FastAPI):
         ),
     )
     app.state.service = TaskService(
-        repository, queue, files, settings.upload_bytes_limit, settings.video_duration_limit
+        repository,
+        queue,
+        files,
+        settings.upload_bytes_limit,
+        settings.video_duration_limit,
+        allowed_hosts=parse_allowed_hosts(settings.source_allowlist),
+        url_import_enabled=settings.url_import_enabled,
     )
 
     background = [
@@ -134,6 +158,15 @@ def _state(module: SideModule | None) -> dict:
     if module is None:
         return {"status": "disabled"}
     ok, reason = module.available
+    return {"status": "ok"} if ok else {"status": "unavailable", "reason": reason}
+
+
+def _url_import_state(downloader: YtDlpDownloader | None, enabled: bool) -> dict:
+    if not enabled:
+        return {"status": "disabled"}
+    if downloader is None:
+        return {"status": "unavailable", "reason": "downloader is not configured"}
+    ok, reason = downloader.available()
     return {"status": "ok"} if ok else {"status": "unavailable", "reason": reason}
 
 

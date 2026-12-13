@@ -5,8 +5,9 @@ from pathlib import Path
 
 from fastapi import UploadFile
 
-from src.domain.errors import DurationExceedError
-from src.domain.models import Task
+from src.domain.errors import DurationExceedError, ProcessingError
+from src.domain.models import ErrorCode, Task
+from src.media.downloader import validate_source_url
 from src.queues.base import TaskQueue
 from src.repositories.base import TaskRepository
 from src.services.duration import get_duration
@@ -26,13 +27,21 @@ class TaskService:
         queue: TaskQueue,
         files: TaskFiles,
         upload_bytes_limit: int,
-        video_duration_limit: float
+        video_duration_limit: float,
+        allowed_hosts: tuple[str, ...] = (),
+        url_import_enabled: bool = True,
     ) -> None:
         self._repo = repository
         self._queue = queue
         self._files = files
         self._upload_limit = upload_bytes_limit
         self._video_duration_limit = video_duration_limit
+        self._allowed_hosts = allowed_hosts
+        self._url_import_enabled = url_import_enabled
+
+    @property
+    def url_import_enabled(self) -> bool:
+        return self._url_import_enabled
 
     async def submit(self, file: UploadFile, head_side: str = "left") -> Task:
         task_id = uuid.uuid4().hex
@@ -64,6 +73,37 @@ class TaskService:
             self._files.remove(task_id)
             raise
         logger.info("Task %s queued", task_id)
+        return task
+
+    async def submit_url(self, url: str, head_side: str = "left") -> Task:
+        """Создаёт задачу по ссылке; скачивание выполнит воркер."""
+        if not self._url_import_enabled:
+            raise ProcessingError(ErrorCode.UNSUPPORTED_SOURCE, "Importing by URL is disabled")
+
+        source_url = validate_source_url(url, self._allowed_hosts)
+        task_id = uuid.uuid4().hex
+        await asyncio.to_thread(self._files.create, task_id)
+        try:
+            task = Task(
+                id=task_id,
+                filename=None,
+                content_type="video/mp4",
+                source_url=source_url,
+                head_side=head_side,
+                size_bytes=0,
+                created_at=now(),
+            )
+            await self._repo.add(task)
+            try:
+                await self._queue.enqueue(task_id)
+            except BaseException:
+                await self._repo.delete(task_id)
+                raise
+        except BaseException:
+            self._files.remove(task_id)
+            raise
+
+        logger.info("Task %s queued from %s", task_id, source_url)
         return task
 
     async def get(self, task_id: str) -> Task | None:

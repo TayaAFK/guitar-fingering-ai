@@ -20,6 +20,15 @@ class Settings(BaseSettings):
     ffmpeg_timeout: float = 900.0  # seconds
     video_duration_limit: float = 600.0  # seconds
 
+    # Импорт видео по ссылке (YouTube, RuTube, VK). Скачивание идёт через yt-dlp.
+    url_import_enabled: bool = True
+    source_allowlist: str = "youtube.com,youtu.be,rutube.ru,vk.com,vkvideo.ru"
+    download_max_height: int = 720
+    download_timeout: float = 1200.0  # скачивание целиком
+    download_probe_timeout: float = 60.0  # только метаданные
+    download_proxy: str = ""  # пусто = системный VPN/прокси
+    youtube_cookies_file: Path | None = None  # файл Netscape cookies.txt, если нужен
+
     # CORS: страница и API обычно на одном адресе, но для dev-сервера Vite (5173) разрешаем localhost
     cors_origin_regex: str = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 
