@@ -1,0 +1,41 @@
+[project]
+name = "guitar-ai"
+version = "0.2.0"
+description = "Guitar Fingering AI: video -> MIDI + string/fret"
+requires-python = "==3.11.*"
+dependencies = [
+    "basic-pitch[onnx]>=0.4.0",
+    "fastapi>=0.156.4",
+    "pretty-midi>=0.2.11.post0",
+    "pydantic-settings>=2.16.3",
+    "python-multipart>=0.0.32",
+    "setuptools<82",
+    "tensorflow-io-gcs-filesystem==0.31.0",
+    "uvicorn>=0.54.0",
+    "yt-dlp[default]>=2026.12.12",
+]
+
+[project.optional-dependencies]
+# Тип гитары (CLIP). Первый запуск скачает веса с Hugging Face.
+classifier = [
+    "torch>=2.2",
+    "transformers>=4.40",
+    "pillow>=10",
+    "opencv-python-headless>=4.8",
+    "numpy",
+]
+# Рука и гриф. Дополнительно нужны vision/data/hand_landmarker.task и vision/models/neck.pt
+vision = [
+    "mediapipe>=0.10",
+    "opencv-python>=4.8",
+    "ultralytics>=8.2",
+    "numpy",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["e2e: heavy end-to-end tests (Basic Pitch, ffmpeg)"]
