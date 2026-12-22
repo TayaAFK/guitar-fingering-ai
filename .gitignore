@@ -3,3 +3,4 @@ __pycache__/
 models
 data\hand_landmaker.task
 data/hand_landmarker.task
+vision/data/
