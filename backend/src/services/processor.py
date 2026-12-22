@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pretty_midi
 
+from src.analysis.chords import chord_statistics, detect_chords
+from src.analysis.rhythm import estimate_rhythm
 from src.domain.errors import ProcessingError, TaskNotFoundError
 from src.domain.models import ErrorCode, Task, TaskError, TaskStage, TaskStatus
 from src.fusion import estimate_pitch_offset, filter_notes, fuse, program_for
@@ -119,10 +121,14 @@ class MidiTaskProcessor:
                 logger.info("Task %s note filter: %s", task_id, filter_stats)
             notes = await asyncio.to_thread(fuse, raw_notes, itype, vision_data, offset)
             offset_doc = {"value": offset, **offset_info}
+            chords = detect_chords(notes)
+            chord_stats = chord_statistics(chords, notes)
+            rhythm = estimate_rhythm(notes)
 
             await asyncio.to_thread(
                 self._write_outputs, task_id, task.filename, itype, instrument_info,
                 notes, instrument, vision, filter_stats, offset_doc,
+                chords, chord_stats, rhythm,
             )
 
             await self._repo.update(
@@ -202,8 +208,15 @@ class MidiTaskProcessor:
         self, task_id, filename, itype, instrument_info, notes, instrument, vision,
         filter_stats=None,
         offset_doc=None,
+        chords=None,
+        chord_stats=None,
+        rhythm=None,
     ) -> None:
-        midi = pretty_midi.PrettyMIDI()
+        tempo = (rhythm or {}).get("tempo_bpm") or 120.0
+        midi = pretty_midi.PrettyMIDI(initial_tempo=tempo)
+        time_signature = (rhythm or {}).get("time_signature", "4/4")
+        numerator, denominator = (int(part) for part in time_signature.split("/"))
+        midi.time_signature_changes.append(pretty_midi.TimeSignature(numerator, denominator, 0.0))
         inst = pretty_midi.Instrument(program=program_for(itype), name="Guitar")
         for n in notes:
             if n["end"] <= n["start"]:
@@ -222,6 +235,9 @@ class MidiTaskProcessor:
             "video": filename,
             "instrument": instrument_info,
             "notes": notes,
+            "chords": chords or [],
+            "chord_stats": chord_stats,
+            "rhythm": rhythm,
             "pitch_offset": offset_doc,
             "filtering": filter_stats,
             "modules": {

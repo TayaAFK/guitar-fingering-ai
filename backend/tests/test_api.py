@@ -158,6 +158,7 @@ def test_full_pipeline_returns_midi_and_notes(client):
 
     doc = client.get(f"/notes/{task_id}").json()
     assert doc["notes"], "ноты не найдены"
-    assert {"pitch", "start", "end", "string", "fret", "confidence"} <= doc["notes"][0].keys()
+    assert {"pitch", "start", "end", "string", "fret", "confidence", "method"} <= doc["notes"][0].keys()
+    assert {"chords", "chord_stats", "rhythm"} <= doc.keys()
     assert doc["modules"]["audio"]["status"] == "ok"
     assert doc["modules"]["vision"]["status"] == "disabled"

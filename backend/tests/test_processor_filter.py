@@ -60,11 +60,15 @@ def test_background_notes_removed_from_midi(monkeypatch):
         doc = json.loads(files.notes_path("t").read_text())
         vis.close()
         shutil.rmtree(root, ignore_errors=True)
-        return midi.instruments[0].notes, doc
+        return midi.instruments[0].notes, doc, midi
 
-    n_off, _ = asyncio.run(run(None))
-    n_on, doc = asyncio.run(run({}))
+    n_off, _, _ = asyncio.run(run(None))
+    n_on, doc, midi = asyncio.run(run({}))
     assert len(n_off) == len(TRUTH) + sum(g["fret"] > 0 for g in TRUTH)
     assert len(n_on) < len(n_off)
     assert len(n_on) >= len(TRUTH) - 1
     assert doc["filtering"]["dropped_by_vision"] > 0
+    assert {"chords", "chord_stats", "rhythm"} <= doc.keys()
+    assert midi.time_signature_changes[0].numerator == 4
+    assert midi.time_signature_changes[0].denominator == 4
+    assert midi.get_tempo_changes()[1][0] == doc["rhythm"]["tempo_bpm"]

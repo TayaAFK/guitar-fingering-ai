@@ -12,6 +12,14 @@
     {"pitch": 64, "start": 1.2, "end": 1.65, "string": 1, "fret": 0,
      "confidence": 0.55, "method": "vision"}
   ],
+  "chords": [
+    {"index": 1, "start": 1.2, "end": 1.65, "name": "C", "quality": "major",
+     "root": "C", "bass": "C", "is_chord": true,
+     "notes": [{"pitch": 48, "string": 5, "fret": 3}]}
+  ],
+  "chord_stats": {"chord_count": 1, "change_count": 0,
+                  "chord_changes_per_min": 0.0, "avg_chord_duration_sec": 0.45},
+  "rhythm": {"tempo_bpm": 96.0, "time_signature": "4/4", "source": "onset_autocorrelation"},
   "filtering": {"input": 120, "kept": 71, "vision_reliable": true, "vision_coverage": 0.82,
                 "dropped_out_of_range": 3, "dropped_low_confidence": 6,
                 "dropped_by_vision": 38, "dropped_unseen": 2},
@@ -32,6 +40,9 @@
 | `fret` | 0 — открытая струна; `null` вместе со `string` |
 | `confidence` | 0..1, см. ниже |
 | `method` | как выбраны струна и лад (см. ниже) |
+| `chords` | упорядоченные по времени события: `start`, `end`, `name`, `quality`, `root`, `bass`, `is_chord`, `notes` (`pitch`, `string`, `fret`). Аккорд — группа нот с началом в окне 90 мс и минимум двумя разными классами высот; для одиночных нот и октав `is_chord = false` |
+| `chord_stats` | `chord_count` — число аккордовых событий, `change_count` — число смен аккорда, `chord_changes_per_min` — частота смен в минуту, `avg_chord_duration_sec` — средняя длительность аккорда |
+| `rhythm` | `tempo_bpm` — оценка темпа по онсетам нот (автокорреляция), `time_signature` — размер (по умолчанию `4/4`), `source` — `onset_autocorrelation` или `default` (120 BPM при малом числе нот) |
 | `modules.*.status` | `ok`, `disabled` (выключен в настройках), `unavailable` (нет зависимостей или моделей; причина в `reason`), `failed` или `timeout` (`reason`) |
 
 ### Сдвиг высоты (каподастр, строй)
