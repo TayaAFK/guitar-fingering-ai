@@ -57,7 +57,7 @@ async def upload_video(
         raise HTTPException(
             400, exc.msg
         )
-    except ProcessingError as exc:  # файл не читается ffprobe: не видео / повреждён
+    except ProcessingError as exc:
         raise HTTPException(
             422, {"code": exc.code.value, "message": exc.message}
         ) from None
@@ -67,10 +67,6 @@ async def upload_video(
 
 @router.post("/upload/url", status_code=202, response_model=UploadResponse)
 async def upload_video_url(payload: UrlUploadRequest, service: ServiceDep) -> UploadResponse:
-    """Принимает ссылку на видео (YouTube, RuTube, VK) и ставит задачу в очередь.
-
-    Ответ такой же, как у POST /upload: фронтенд потом просто опрашивает /status.
-    """
     if not service.url_import_enabled:
         raise HTTPException(
             404,
@@ -144,7 +140,6 @@ async def get_result(task_id: str, service: ServiceDep):
     },
 )
 async def get_notes(task_id: str, service: ServiceDep):
-    """JSON с типом гитары и нотами (струна, лад). Формат: docs/note_format.md."""
     await _finished_task(task_id, service)
     path = service.notes_path(task_id)
     if not path.exists():
@@ -154,12 +149,10 @@ async def get_notes(task_id: str, service: ServiceDep):
 
 @router.get("/health")
 async def health(request: Request) -> dict:
-    """Какие необязательные модули реально работают (для README, демо и отладки)."""
     return {"status": "ok", "modules": request.app.state.modules}
 
 
 async def _finished_task(task_id: str, service):
-    """Задача, готовая к выдаче результата; иначе подходящая HTTP-ошибка."""
     task = await service.get(task_id)
     if task is None:
         raise _not_found()

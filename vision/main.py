@@ -1,4 +1,3 @@
-"""Запуск: python main.py data/clip.mp4 --annotated data/clip_annotated.mp4"""
 import argparse
 import json
 from pathlib import Path
@@ -6,7 +5,7 @@ from pathlib import Path
 from vision.processor import analyze_video
 
 ROOT = Path(__file__).resolve().parent
-OUTPUT_JSON = ROOT / "data" / "output_result.json"   # ОДИН путь и для записи, и для чтения
+OUTPUT_JSON = ROOT / "data" / "output_result.json"
 
 
 def main():
@@ -24,7 +23,7 @@ def main():
     OUTPUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_JSON.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    data = json.loads(OUTPUT_JSON.read_text(encoding="utf-8"))   # читаем тот же файл, что записали
+    data = json.loads(OUTPUT_JSON.read_text(encoding="utf-8"))
     n = len(data["frames"]) or 1
     print(f"{data['video']}: кадров {len(data['frames'])}, "
           f"гриф найден {100 * sum(f['neck'] for f in data['frames']) / n:.0f}%, "

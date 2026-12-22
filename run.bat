@@ -1,7 +1,5 @@
 @echo off
 chcp 65001 >nul
-rem Запуск всего проекта: run.bat          (звук -> MIDI)
-rem                       run.bat full     (дополнительно тип гитары CLIP и vision)
 setlocal
 cd /d "%~dp0"
 

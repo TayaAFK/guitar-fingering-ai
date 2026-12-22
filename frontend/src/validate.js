@@ -1,10 +1,7 @@
-// Проверка файла на стороне браузера: только .mp4 и .mov, не больше 500 МБ.
-
 export const ALLOWED_EXTENSIONS = ['mp4', 'mov']
 export const MAX_SIZE_MB = 500
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024
 
-/** Возвращает null, если файл подходит, иначе { title, text } для баннера ошибки. */
 export function validateFile(file) {
   const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : ''
   if (!ALLOWED_EXTENSIONS.includes(ext)) {

@@ -1,5 +1,3 @@
-"""Замер времени + визуализация + JSON:
-python benchmark.py clip1.mp4 clip2.mp4 [--fps-step 2] [--head-side right] [--thin-side bottom]"""
 import argparse
 import json
 import time

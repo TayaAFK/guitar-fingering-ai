@@ -1,5 +1,3 @@
-"""Необязательные модули конвейера (тип гитары, vision) с единым поведением при сбоях."""
-
 import asyncio
 import logging
 from dataclasses import dataclass
@@ -13,10 +11,10 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class Outcome:
-    status: str  # ok | unavailable | failed | timeout
+    status: str
     value: Any = None
     reason: str = ""
-    info: dict | None = None  # краткая статистика для notes.json
+    info: dict | None = None
 
     @property
     def ok(self) -> bool:
@@ -24,7 +22,6 @@ class Outcome:
 
 
 class SideModule:
-    """Запускает функцию в отдельном процессе; любая ошибка превращается в Outcome, а не в падение задачи."""
 
     def __init__(
         self,

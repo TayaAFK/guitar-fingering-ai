@@ -16,7 +16,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Тип гитары (CLIP). Первый запуск скачает веса с Hugging Face.
 classifier = [
     "torch>=2.2",
     "transformers>=4.40",
@@ -24,7 +23,6 @@ classifier = [
     "opencv-python-headless>=4.8",
     "numpy",
 ]
-# Рука и гриф. Дополнительно нужны vision/data/hand_landmarker.task и vision/models/neck.pt
 vision = [
     "mediapipe>=0.10",
     "opencv-python>=4.8",

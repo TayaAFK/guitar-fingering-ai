@@ -1,4 +1,3 @@
-"""Заглушки модулей для интеграционных тестов (должны быть на верхнем уровне: pickle для spawn)."""
 import json
 from pathlib import Path
 

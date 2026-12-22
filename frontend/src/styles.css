@@ -12,11 +12,9 @@
   --danger-ink: #203477;
   --focus: #6771e1;
 
-  /* Плавные кривые для всех переходов */
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* Размеры зависят и от ширины, и от высоты окна (vh), чтобы всё помещалось на экран */
   --pad: clamp(16px, min(4.2vw, 4.5vh), 80px);
   --gap: clamp(16px, 3.6vh, 48px);
 
@@ -32,8 +30,6 @@
 
 html, body, #root { height: 100%; }
 
-/* Страница не прокручивается: контент подстраивается под высоту окна.
-   Если окно совсем крошечное, прокрутка появится внутри .page (см. ниже). */
 html, body { overflow: hidden; overscroll-behavior: none; }
 
 body {
@@ -52,12 +48,12 @@ body {
   display: flex;
   padding: var(--pad);
   overflow-x: hidden;
-  overflow-y: auto; /* появляется только если контент действительно не помещается */
+  overflow-y: auto;
 }
 
 .screen {
   width: 100%;
-  margin: auto; /* центрирование, безопасное при переполнении */
+  margin: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -84,8 +80,6 @@ body {
 
 .title--result { font-size: clamp(32px, min(4.7vw, 8vh), 90px); line-height: 1.2; }
 
-/* ───── Зона загрузки ───── */
-
 .dropzone {
   position: relative;
   isolation: isolate;
@@ -107,7 +101,6 @@ body {
     box-shadow 0.35s var(--ease);
 }
 
-/* Градиент нельзя анимировать напрямую, поэтому «наведённый» фон плавно проявляется слоем сверху */
 .dropzone::before {
   content: '';
   position: absolute;
@@ -150,7 +143,6 @@ body {
 .dropzone__text { margin: 0; max-width: 22em; font-size: var(--fs-body); line-height: 1.2; }
 .dropzone__hint { margin: 0; font-size: var(--fs-hint); }
 
-
 .error-banner {
   width: min(100%, 1586px);
   display: flex;
@@ -191,9 +183,6 @@ body {
 }
 .error-banner__text strong { font-weight: 700; }
 .error-banner__text span { font-weight: 500; font-size: calc(var(--fs-big) * 0.8); }
-
-
-/* ───── Переключатель «гриф слева / справа» ───── */
 
 .link-form {
   display: flex;
@@ -237,7 +226,6 @@ body {
   box-shadow: inset 0 1px 3px rgba(48, 27, 131, 0.12);
 }
 
-/* Бегунок: едет под активную половину, пружинит в конце */
 .neck-switch__thumb {
   position: absolute;
   top: 4px;
@@ -268,9 +256,6 @@ body {
 .neck-switch__option[aria-checked='true'] { color: #fff; }
 .neck-switch__option:not([aria-checked='true']):hover { color: var(--blue); }
 .neck-switch__option:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-
-
-/* ───── Этапы обработки ───── */
 
 .steps {
   list-style: none;
@@ -304,7 +289,7 @@ body {
 
 .step__icon {
   position: relative;
-  /* высота иконки ограничена долей высоты окна — ряд этапов не вытолкнет остальное за экран */
+
   width: min(100%, 30vh, 330px);
   aspect-ratio: 330 / 315;
   display: flex;
@@ -312,7 +297,6 @@ body {
   justify-content: center;
 }
 
-/* Размер меняем через scale, а не width/height: так анимация идёт плавно, без перерасчёта вёрстки */
 .step__icon > svg:first-child {
   width: 95%;
   height: 95%;
@@ -360,7 +344,6 @@ body {
   70%, 100% { box-shadow: 0 0 0 10px rgba(43, 77, 161, 0); }
 }
 
-
 .spinner {
   width: clamp(56px, min(7.9vw, 11vh), 152px);
   height: clamp(56px, min(7.9vw, 11vh), 152px);
@@ -403,14 +386,11 @@ body {
 }
 .upload-progress__value { min-width: 3.5em; text-align: right; font-size: var(--fs-step); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-
-/* ───── Результат ───── */
-
 .facts {
   list-style: none;
   margin: 0;
   padding: 0;
-  width: 100%; /* без этого процентный min-width карточек считается от узкого контейнера и они переносятся друг под друга */
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -499,8 +479,6 @@ body {
   transition: transform 0.35s var(--ease);
 }
 
-/* Стрелка «падает» в лоток: линия внизу стоит на месте, стрелка ритмично опускается.
-   Работает при наведении и пока файл скачивается. */
 .btn__icon .dl-arrow { transform-origin: center; }
 .btn:hover:not(:disabled) .btn__icon .dl-arrow,
 .btn:disabled .btn__icon .dl-arrow { animation: dl-drop 0.9s var(--ease-soft) infinite; }
@@ -518,7 +496,6 @@ body {
   animation: banner-in 0.4s var(--ease) both;
 }
 
-/* Таблица нот и подсказки на экране результата */
 .hint {
   margin: 0;
   max-width: 46em;
@@ -565,7 +542,6 @@ body {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-
 
 @media (max-width: 900px) {
   .steps { grid-template-columns: repeat(2, 1fr); }

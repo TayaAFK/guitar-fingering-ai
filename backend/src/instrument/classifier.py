@@ -1,18 +1,10 @@
-"""Тип гитары по видео (CLIP zero-shot). Автор исходного скрипта: Коробейников Артём.
-
-Классы: acoustic, classical, electric, bass.
-Тяжёлые библиотеки (torch, transformers) импортируются только внутри дочернего
-процесса, поэтому backend запускается и без них - тогда классификатор помечается
-как недоступный, а остальной конвейер работает.
-"""
-
 from __future__ import annotations
 
 import importlib.util
 from functools import lru_cache
 from pathlib import Path
 
-DEFAULT_MODEL = "openai/clip-vit-large-patch14"  # лучше по качеству; base-patch32 втрое меньше и быстрее
+DEFAULT_MODEL = "openai/clip-vit-large-patch14"
 
 PROMPT_TEMPLATES = {
     "acoustic": [
@@ -50,7 +42,6 @@ PROMPT_TO_CLASS = [cls for cls, ps in PROMPT_TEMPLATES.items() for _ in ps]
 
 
 def check_available() -> tuple[bool, str]:
-    """Дёшево (без импорта torch) проверяет, что зависимости установлены."""
     for mod in ("torch", "transformers", "cv2", "PIL"):
         if importlib.util.find_spec(mod) is None:
             return False, f"python package '{mod}' is not installed (uv sync --extra classifier)"
@@ -59,7 +50,6 @@ def check_available() -> tuple[bool, str]:
 
 @lru_cache(maxsize=1)
 def _load(model_name: str):
-    """Модель и текстовые эмбеддинги считаются один раз на процесс."""
     import torch
     import torch.nn.functional as F
     from transformers import CLIPModel, CLIPProcessor
@@ -110,11 +100,6 @@ def classify_video(
     num_frames: int = 12,
     top_k: int = 4,
 ) -> dict[str, str | float]:
-    """-> {"type": "electric", "confidence": 0.87}.
-
-    Кадры (с отражением как TTA) -> эмбеддинги CLIP -> сходство с промптами ->
-    top-k по кадрам -> softmax по промптам -> сумма вероятностей по классам.
-    """
     import torch
     import torch.nn.functional as F
     from PIL import Image

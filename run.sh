@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Запуск всего проекта одной командой: ./run.sh           (звук -> MIDI, + vision, если есть модели)
-#                                      ./run.sh full      (дополнительно ставит тип гитары CLIP и vision)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# Чтобы окно не закрывалось сразу и ошибку можно было прочитать
 trap 'code=$?; if [ $code -ne 0 ] && [ -t 0 ]; then echo; read -rp "Запуск не удался (код $code). Нажмите Enter..." _; fi' EXIT
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Не найдено: $1. $2"; exit 1; }; }

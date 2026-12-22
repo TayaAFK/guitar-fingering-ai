@@ -8,7 +8,6 @@ logger = logging.getLogger(__name__)
 
 
 class Worker:
-    """Pulls task ids from the queue and processes them (`concurrency` at a time)."""
 
     def __init__(
         self, queue: TaskQueue, processor: MidiTaskProcessor, concurrency: int
@@ -25,5 +24,5 @@ class Worker:
             task_id = await self._queue.dequeue()
             try:
                 await self._processor.process(task_id)
-            except Exception:  # the worker must never die
+            except Exception:
                 logger.exception("Worker crashed on task %s", task_id)

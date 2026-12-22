@@ -6,8 +6,6 @@ from src.domain.errors import TaskNotFoundError
 
 
 class InMemoryTaskRepository(TaskRepository):
-    # Methods have no `await` inside, so on a single event loop each of them
-    # is atomic and no lock is required.
 
     def __init__(self) -> None:
         self._tasks: dict[str, Task] = {}

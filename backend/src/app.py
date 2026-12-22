@@ -27,7 +27,6 @@ from src.storage.files import TaskFiles
 
 logger = logging.getLogger(__name__)
 
-# Собранный фронтенд (npm run build в папке frontend). Если его нет - backend работает как чистый API.
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 
 
@@ -181,8 +180,6 @@ def create_app() -> FastAPI:
     )
     app.include_router(router)
 
-    # Монтируем после роутера: /upload, /status, /result, /notes, /health обрабатывает API,
-    # всё остальное - страница.
     if FRONTEND_DIST.is_dir():
         app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
     return app

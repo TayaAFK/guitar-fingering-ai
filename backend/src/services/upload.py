@@ -5,7 +5,7 @@ from typing import Protocol
 
 from src.domain.errors import EmptyUploadError, UploadTooLargeError
 
-CHUNK_SIZE = 8192  # 8 KiB
+CHUNK_SIZE = 8192
 
 
 logger = logging.getLogger(__name__)

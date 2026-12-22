@@ -48,7 +48,7 @@ async def extract_audio(input_path: Path, output_path: Path, timeout: float) -> 
             ErrorCode.TIMEOUT, "Audio extraction took too long and was aborted"
         ) from None
     finally:
-        if proc.returncode is None:  # timeout or cancellation
+        if proc.returncode is None:
             with suppress(ProcessLookupError):
                 proc.kill()
             await proc.wait()

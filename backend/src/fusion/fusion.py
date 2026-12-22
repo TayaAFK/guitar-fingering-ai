@@ -1,60 +1,43 @@
-"""Fusion: для каждой ноты из аудио выбрать струну и лад.
-
-Звук (Basic Pitch) даёт высоту ноты. Одна и та же высота играется на 2-4 разных
-струнах/ладах, поэтому задача fusion - выбрать один вариант. Критерии:
-
-1. Положение пальцев по видео (vision): ближайший к кончику пальца вариант.
-2. Если vision нет или он не уверен - низкие лады и плавные переходы между нотами
-   (динамическое программирование по всей последовательности, а не жадный выбор).
-
-Модуль чистый (без I/O и тяжёлых зависимостей), поэтому легко тестируется.
-Формат входа/выхода описан в docs/note_format.md.
-"""
-
 from __future__ import annotations
 
 import bisect
 import statistics
 from dataclasses import dataclass
 
-# Строй: индекс 0 = струна №1 (самая тонкая), как в табулатуре.
 TUNINGS: dict[str, list[int]] = {
-    "guitar": [64, 59, 55, 50, 45, 40],  # E4 B3 G3 D3 A2 E2
-    "bass": [43, 38, 33, 28],  # G2 D2 A1 E1
+    "guitar": [64, 59, 55, 50, 45, 40],
+    "bass": [43, 38, 33, 28],
 }
 MAX_FRET = {"guitar": 22, "bass": 20}
 
-# General MIDI (нумерация с 0, как в pretty_midi)
 INSTRUMENT_PROGRAM = {
-    "acoustic": 25,  # Acoustic Guitar (steel)
-    "classical": 24,  # Acoustic Guitar (nylon)
-    "electric": 27,  # Electric Guitar (clean)
-    "bass": 33,  # Electric Bass (finger)
+    "acoustic": 25,
+    "classical": 24,
+    "electric": 27,
+    "bass": 33,
 }
 DEFAULT_PROGRAM = 25
 
-# Веса стоимости (подобраны на синтетических данных, см. tests/test_fusion.py)
-W_FRET_PRIOR = 0.08  # предпочитаем низкие лады
-W_VISION = 1.0  # расстояние до пальца (в ладах)
-W_STRING_DIST = 0.6  # во сколько раз расстояние по струнам весит меньше, чем по ладам
-OPEN_COST = 1.2  # цена открытой струны при наличии vision (палец не нужен)
-W_FRET_JUMP = 0.15  # переход руки на другой лад
-W_STRING_JUMP = 0.05  # смена струны
-SAME_STRING_OVERLAP_COST = 5.0  # две звучащие одновременно ноты на одной струне невозможны
-VISION_WINDOW = 0.12  # секунд вокруг начала ноты
+W_FRET_PRIOR = 0.08
+W_VISION = 1.0
+W_STRING_DIST = 0.6
+OPEN_COST = 1.2
+W_FRET_JUMP = 0.15
+W_STRING_JUMP = 0.05
+SAME_STRING_OVERLAP_COST = 5.0
+VISION_WINDOW = 0.12
 
-# Фильтр нот по видео (filter_notes). Видео главнее звука: нота, которой нет под пальцами, не пишется.
-FILTER_WINDOW_BEFORE = 0.25  # палец ставится раньше, чем звучит нота
+FILTER_WINDOW_BEFORE = 0.25
 FILTER_WINDOW_AFTER = 0.10
-MAX_FINGER_DIST = 2.0  # макс. расстояние «палец - позиция ноты» (лады + 0.6 * струны)
-MIN_VISION_COVERAGE = 0.3  # доля кадров с рукой на грифе, при которой vision считается надёжным
-UNSEEN_MIN_CONF = 0.6  # нота без кадров с рукой рядом остаётся только если звук очень уверен
-MIN_AUDIO_CONF = 0.2  # нижний порог громкости/уверенности Basic Pitch
+MAX_FINGER_DIST = 2.0
+MIN_VISION_COVERAGE = 0.3
+UNSEEN_MIN_CONF = 0.6
+MIN_AUDIO_CONF = 0.2
 
 
 @dataclass(frozen=True)
 class Candidate:
-    string: int  # 1 = самая тонкая
+    string: int
     fret: int
 
 
@@ -67,7 +50,6 @@ def program_for(instrument_type: str | None) -> int:
 
 
 def candidates_for(pitch: int, kind: str = "guitar") -> list[Candidate]:
-    """Все (струна, лад), где «открытая струна + лад = pitch»."""
     out = []
     for i, open_pitch in enumerate(TUNINGS[kind]):
         fret = pitch - open_pitch
@@ -76,14 +58,11 @@ def candidates_for(pitch: int, kind: str = "guitar") -> list[Candidate]:
     return out
 
 
-# ---------------------------------------------------------------- vision
-
-
 @dataclass(frozen=True)
 class _Frame:
     t: float
     conf: float
-    fingers: tuple[tuple[float, float], ...]  # (fret_est, string_est)
+    fingers: tuple[tuple[float, float], ...]
 
 
 def _usable_frames(vision: dict | None) -> list[_Frame]:
@@ -105,7 +84,6 @@ def _usable_frames(vision: dict | None) -> list[_Frame]:
 
 
 def _string_to_vision_scale(string: int, kind: str) -> float:
-    """Vision делит гриф на 6 полос. У баса 4 струны - растягиваем на те же полосы."""
     n = len(TUNINGS[kind])
     if n == 6:
         return float(string)
@@ -113,7 +91,6 @@ def _string_to_vision_scale(string: int, kind: str) -> float:
 
 
 def _vision_cost(cand: Candidate, frames: list[_Frame], kind: str) -> tuple[float, float] | None:
-    """-> (расстояние до ближайшего пальца, средняя уверенность vision) или None."""
     if not frames:
         return None
     s = _string_to_vision_scale(cand.string, kind)
@@ -124,25 +101,12 @@ def _vision_cost(cand: Candidate, frames: list[_Frame], kind: str) -> tuple[floa
     return statistics.median(per_frame), statistics.fmean(fr.conf for fr in frames)
 
 
-# ---------------------------------------------------------------- viterbi
-
-
 def fuse(
     notes: list[dict],
     instrument_type: str | None = None,
     vision: dict | None = None,
     pitch_offset: int = 0,
 ) -> list[dict]:
-    """Добавляет к каждой ноте string, fret, confidence и method.
-
-    pitch_offset - на сколько полутонов звук выше того, что играют пальцы (каподастр,
-    другой строй). Струна и лад ищутся для pitch - pitch_offset; в поле pitch ложится
-    эта «нотная» высота, а высота звука остаётся в audio_pitch.
-
-    notes: [{"pitch", "start", "end", "confidence"?}], порядок любой.
-    Возвращает новый список (по времени начала) с теми же полями плюс
-    string/fret (None, если ноту нельзя сыграть на инструменте).
-    """
     kind = tuning_kind(instrument_type)
     frames = _usable_frames(vision)
     starts = [fr.t for fr in frames]
@@ -151,7 +115,6 @@ def fuse(
         key=lambda n: (n["start"], n["pitch"]),
     )
 
-    # кандидаты и стоимость «по месту» (unary) для каждой ноты
     cands: list[list[Candidate]] = []
     unary: list[list[float]] = []
     vis_info: list[list[tuple[float, float] | None]] = []
@@ -176,13 +139,12 @@ def fuse(
         unary.append(costs)
         vis_info.append(infos)
 
-    # Viterbi по нотам, у которых есть хотя бы один вариант
     idx = [i for i, cs in enumerate(cands) if cs]
     chosen: dict[int, int] = {}
     if idx:
         prev_cost = list(unary[idx[0]])
         back: list[list[int]] = [[-1] * len(cands[idx[0]])]
-        hand_pos = [c.fret for c in cands[idx[0]]]  # позиция руки в каждом состоянии
+        hand_pos = [c.fret for c in cands[idx[0]]]
         for k in range(1, len(idx)):
             i, j = idx[k], idx[k - 1]
             cur_cost, cur_back, cur_pos = [], [], []
@@ -240,8 +202,6 @@ def fuse(
     return out
 
 
-# ---------------------------------------------------------------- фильтр
-
 def filter_notes(
     notes: list[dict],
     instrument_type: str | None = None,
@@ -253,20 +213,6 @@ def filter_notes(
     min_coverage: float = MIN_VISION_COVERAGE,
     pitch_offset: int = 0,
 ) -> tuple[list[dict], dict]:
-    """Убирает ноты, которые не играет гитарист на видео (фоновая музыка, шум, обертоны).
-
-    Правила (по порядку):
-      1. Нота не играется на инструменте (нет струны/лада) - убрать.
-      2. Уверенность звука ниже min_conf - убрать.
-      3. Если vision надёжен (рука на грифе найдена минимум в min_coverage кадров):
-         - рядом с началом ноты нет ни одного кадра с рукой -> оставить только при
-           уверенности >= unseen_min_conf;
-         - иначе нота остаётся, если подходит открытая струна ИЛИ один из пальцев
-           стоит не дальше max_finger_dist от какой-либо позиции этой ноты.
-      4. Если vision нет или ненадёжен - остаются ноты, прошедшие правила 1-2.
-
-    Возвращает (оставленные ноты, статистика). Входной список не меняется.
-    """
     kind = tuning_kind(instrument_type)
     frames = _usable_frames(vision)
     total_frames = len((vision or {}).get("frames", []))
@@ -313,11 +259,9 @@ def filter_notes(
     return kept, stats
 
 
-# ---------------------------------------------------------------- сдвиг высоты
-
-PITCH_OFFSET_RANGE = range(-3, 8)  # от «строй на тон ниже» до каподастра на 7-м ладу
-OFFSET_MIN_GAIN = 3.0  # на сколько «взвешенных нот» новый сдвиг должен быть лучше нуля
-OFFSET_MIN_RATIO = 1.5  # и во сколько раз
+PITCH_OFFSET_RANGE = range(-3, 8)
+OFFSET_MIN_GAIN = 3.0
+OFFSET_MIN_RATIO = 1.5
 
 
 def estimate_pitch_offset(
@@ -328,12 +272,6 @@ def estimate_pitch_offset(
     min_coverage: float = MIN_VISION_COVERAGE,
     max_dist: float = 1.5,
 ) -> tuple[int, dict]:
-    """На сколько полутонов звук выше/ниже позиций пальцев на видео (каподастр, строй).
-
-    Для каждого сдвига k считаем ноты, у которых (pitch - k) играется на ладу > 0
-    рядом с настоящим пальцем. Берём k с максимумом; 0 остаётся, если выигрыш мал.
-    Открытые струны не учитываются: по ним сдвиг не видно.
-    """
     kind = tuning_kind(instrument_type)
     frames = _usable_frames(vision)
     total = len((vision or {}).get("frames", []))
@@ -364,7 +302,7 @@ def estimate_pitch_offset(
                 for fr in window
                 for f, st in fr.fingers
             )
-            if best < max_dist:  # чем ближе палец, тем больше вес: точное попадание весит 1
+            if best < max_dist:
                 total_score += float(n.get("confidence", 0.7)) * (1.0 - best / max_dist)
         scores[k] = round(total_score, 2)
     info["scores"] = scores

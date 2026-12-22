@@ -18,7 +18,7 @@ MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
              "hand_landmarker/float16/1/hand_landmarker.task")
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODEL_PATH = ROOT / "data" / "hand_landmarker.task"
-DEFAULT_NECK_MODEL_PATH = ROOT / "models" / "neck.pt"      # веса YOLO-seg (результат train/train_yolo.py)
+DEFAULT_NECK_MODEL_PATH = ROOT / "models" / "neck.pt"
 FINGER_TIPS = {"index": 8, "middle": 12, "ring": 16, "pinky": 20}
 
 
@@ -32,11 +32,6 @@ class GuitarVisionDetector:
     def __init__(self, model_path=None, head_side: str = "left", thin_side=None,
                  max_hand_dist: float = 0.5, neck_hold: int = 4, min_tips_on_neck: int = 3,
                  neck_model_path=None, visible_frets: int = 12):
-        """head_side: где головка грифа на кадре ('left' для MVP).
-        thin_side: на какой стороне кадра тонкая струна №1 ('top' при головке слева
-                   и виде «глазами гитариста»; поменять на 'bottom', если на видео наоборот).
-        max_hand_dist: макс. расстояние центра руки до оси грифа в долях длины грифа.
-        neck_hold: сколько неудачных обновлений подряд держим старый гриф."""
         model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
         if not model_path.exists():
             raise FileNotFoundError(f"Нет модели {model_path}. Скачайте: {MODEL_URL}")
@@ -50,18 +45,16 @@ class GuitarVisionDetector:
         )
         self.detector = vision.HandLandmarker.create_from_options(options)
         self.head_side = head_side
-        # сторона тонкой струны выводится из положения головки (гитарист-правша):
-        # головка слева -> тонкая сверху, головка справа -> снизу
         self.thin_side = thin_side or ("top" if head_side == "left" else "bottom")
         self.max_hand_dist, self.neck_hold = max_hand_dist, neck_hold
         self.min_tips_on_neck = min_tips_on_neck
-        self.visible_frets = visible_frets   # сколько ладов видно между u=0 и u=1
+        self.visible_frets = visible_frets
         self.neck: Optional[Neck] = None
         self._misses = 0
         self.last_quad = None
-        self._last_center = None           # центр зажимающей руки на прошлом выборе (для непрерывности)
-        self._hand_on_neck = False         # была ли рука на грифе в прошлом кадре
-        self._rejects = 0                  # сколько подряд новых контуров отброшено проверкой
+        self._last_center = None
+        self._hand_on_neck = False
+        self._rejects = 0
         neck_model_path = Path(neck_model_path) if neck_model_path else DEFAULT_NECK_MODEL_PATH
         if not neck_model_path.exists():
             raise FileNotFoundError(f"Нет модели грифа {neck_model_path}. Обучите: python train/train_yolo.py")
@@ -71,10 +64,7 @@ class GuitarVisionDetector:
     def close(self):
         self.detector.close()
 
-    # ---- гриф ----
     def estimate_visible_frets(self, frames_bgr) -> int:
-        """Число ладов на весь ролик: голосование по кадрам-пробам. Кадры с рукой и шумные
-        дают разброс, поэтому побеждает значение, которое чаще всего подтверждается подгонкой."""
         votes = []
         for frame in frames_bgr:
             det = self.yolo.detect(frame)
@@ -94,8 +84,6 @@ class GuitarVisionDetector:
 
     def _plausible(self, new: Neck, max_move: float = 0.1, max_len_change: float = 0.25,
                    max_width_change: float = 0.4) -> bool:
-        """Новый гриф не должен резко сдвинуться, вытянуться или раздуться на одном конце
-        относительно текущего (в долях длины грифа/относительной ширины)."""
         old = self.neck
         if old is None:
             return True
@@ -115,34 +103,30 @@ class GuitarVisionDetector:
             quad, yolo_conf = det
             self.last_quad = quad
             found = neck_from_quad(quad, self.head_side, conf=yolo_conf, visible_frets=self.visible_frets)
-        busy = self._hand_on_neck                         # рука на грифе: маска и лады менее надёжны
+        busy = self._hand_on_neck
         if found is not None and self.neck is not None and not self._plausible(found, max_move=0.06 if busy else 0.1):
             self._rejects += 1
             if busy and self._rejects <= 1:
-                return self.neck                          # рука на грифе, скачок может быть из-за неё: держим
-            self.neck = None                              # без руки или повторный скачок (зум/камера): пересобираем
+                return self.neck
+            self.neck = None
         if found is not None:
             self._rejects = 0
         if found is not None:
             gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
             peaks = fret_peaks(gray, found)
-            found.visible_frets = self.visible_frets      # число ладов задано на весь ролик
+            found.visible_frets = self.visible_frets
             found.fret_conf = fret_conf_from_peaks(len(peaks))
             self.neck = self.neck.blended(found) if self.neck is not None else found
             self._misses = 0
         else:
             self._misses += 1
             if self._misses > self.neck_hold:
-                self.neck = None                      # -> neck: false
+                self.neck = None
             elif self.neck is not None:
                 self.neck = replace(self.neck, conf=self.neck.conf * 0.7)
         return self.neck
 
-    # ---- рука: ближайшая к грифу, а не по метке Left/Right ----
     def select_fretting_hand(self, result, neck: Neck, width: int, height: int):
-        """Зажимающая рука = та, у которой больше кончиков пальцев лежит на грифе
-        (минимум min_tips_on_neck), при равенстве — ближайшая к оси грифа.
-        Если такой руки нет (например, видна только щипковая) -> None."""
         best = None
         for lm in result.hand_landmarks or []:
             pts = np.array([[p.x * width, p.y * height] for p in lm])
@@ -151,7 +135,7 @@ class GuitarVisionDetector:
             inside = 0
             for i in FINGER_TIPS.values():
                 u, v = neck.project(pts[i], self.thin_side)
-                inside += int(-0.1 <= u <= 1.1 and -0.3 <= v <= 1.3)   # нижние струны выходят за край грифа
+                inside += int(-0.1 <= u <= 1.1 and -0.3 <= v <= 1.3)
             if inside < self.min_tips_on_neck or ratio > self.max_hand_dist:
                 continue
             jump = 0.0 if self._last_center is None else \
@@ -164,14 +148,12 @@ class GuitarVisionDetector:
         self._last_center = best[1].mean(axis=0)
         return best[1], best[2]
 
-    # ---- один кадр ----
     def analyze_frame(self, frame_bgr, timestamp_ms: int, update_neck: bool):
-        """-> (запись кадра без поля t, debug-данные для рисования)."""
         neck = self.update_neck(frame_bgr, force=update_neck)
         rec = {"neck": neck is not None, "hand": False, "conf": 0.0, "fingers": None}
         dbg = {"neck": neck, "tips": {}, "quad": self.last_quad}
         if neck is None:
-            return rec, dbg                              # без грифа руку не выбрать
+            return rec, dbg
 
         h, w = frame_bgr.shape[:2]
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB,

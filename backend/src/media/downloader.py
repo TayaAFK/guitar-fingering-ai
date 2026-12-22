@@ -1,13 +1,3 @@
-"""Загрузка видео по ссылке (YouTube, RuTube, VK и т.п.) через yt-dlp.
-
-Модуль ничего не знает про обработку: он только кладёт файл в путь, который ему
-дали. Дальше задача идёт по обычному конвейеру, как будто видео загрузили с
-устройства.
-
-yt-dlp запускается отдельным процессом: его падения, зависания и обновления не
-должны ронять API-сервер.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -31,7 +21,6 @@ from src.domain.models import ErrorCode
 
 logger = logging.getLogger(__name__)
 
-# yt-dlp с 2025 года требует внешний JS-рантайм для полного списка форматов YouTube.
 MIN_NODE_MAJOR = 22
 
 _BAD_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -54,7 +43,6 @@ class VideoDownloader(Protocol):
 
 
 def parse_allowed_hosts(raw: str) -> tuple[str, ...]:
-    """Разбирает список хостов из настройки: 'youtube.com, youtu.be'."""
     return tuple(
         host.strip().lower().rstrip(".")
         for host in raw.split(",")
@@ -63,11 +51,6 @@ def parse_allowed_hosts(raw: str) -> tuple[str, ...]:
 
 
 def validate_source_url(url: str, allowed_hosts: tuple[str, ...]) -> str:
-    """Проверяет ссылку до скачивания.
-
-    Allowlist нужен не только для понятных ошибок: без него yt-dlp может пойти
-    на localhost, file:// и другие внутренние адреса (SSRF).
-    """
     url = url.strip()
     parsed = urlparse(url)
 
@@ -102,7 +85,6 @@ def validate_source_url(url: str, allowed_hosts: tuple[str, ...]) -> str:
 
 
 def safe_filename(title: str | None, fallback: str) -> str:
-    """Имя файла для ответа /result: без управляющих символов и Path-магии."""
     name = _BAD_FILENAME_CHARS.sub("_", (title or "").strip())
     name = re.sub(r"\s+", " ", name).strip(" .")[:200].strip(" .")
     return f"{name or fallback}.mp4"
@@ -182,13 +164,11 @@ class YtDlpDownloader:
         )
 
     async def download(self, url: str, dest: Path, max_bytes: int) -> int:
-        """Скачивает видео (не выше max_height) и кладёт его ровно в dest."""
         dest = Path(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
         _remove_partials(dest.parent)
 
         height = self._max_height
-        # Сначала пробуем h264 (его точно понимает OpenCV/MediaPipe), потом любой кодек.
         fmt = (
             f"bv*[height<={height}][vcodec^=avc1]+ba[ext=m4a]/"
             f"b[height<={height}][ext=mp4]/"
@@ -232,8 +212,6 @@ class YtDlpDownloader:
             _remove_partials(dest.parent)
             raise
         finally:
-            # После успешного os.replace в папке остаются только временные
-            # дорожки/части; после ошибки - части недокачанного файла.
             _remove_partials(dest.parent)
 
     def _base_cmd(self) -> list[str]:
@@ -303,7 +281,6 @@ def _remove_partials(directory: Path) -> None:
 
 
 async def _stop_process_tree(proc: asyncio.subprocess.Process) -> None:
-    """yt-dlp запускает ffmpeg для склейки; kill() оставил бы его висеть."""
     if proc.returncode is not None:
         return
     if os.name == "nt":

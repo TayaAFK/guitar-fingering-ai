@@ -1,4 +1,3 @@
-"""Процессор: фоновые ноты не попадают в .mid, если по видео их никто не играет."""
 import asyncio
 import json
 import random
@@ -23,7 +22,6 @@ OK = (True, "ok")
 
 
 class FakeTranscriber(Transcriber):
-    """Гитара из TRUTH + такое же количество чужих нот (фоновая музыка)."""
 
     async def transcribe(self, audio_path, midi_path):
         ev = [(g["start"], g["start"] + 0.5, g["pitch"], 0.8) for g in TRUTH]
@@ -68,5 +66,5 @@ def test_background_notes_removed_from_midi(monkeypatch):
     n_on, doc = asyncio.run(run({}))
     assert len(n_off) == len(TRUTH) + sum(g["fret"] > 0 for g in TRUTH)
     assert len(n_on) < len(n_off)
-    assert len(n_on) >= len(TRUTH) - 1  # гитарные ноты на месте
+    assert len(n_on) >= len(TRUTH) - 1
     assert doc["filtering"]["dropped_by_vision"] > 0

@@ -22,17 +22,6 @@ logger = logging.getLogger(__name__)
 
 
 class MidiTaskProcessor:
-    """Весь конвейер одной задачи и обновление её статуса.
-
-    ffmpeg -> [Basic Pitch | тип гитары | vision] параллельно -> фильтр по видео -> fusion -> .mid + notes.json
-
-    Видео главнее звука: ноты, которых нет под пальцами гитариста (фоновая музыка,
-    шум), отбрасываются до fusion, и в .mid попадают только оставшиеся ноты.
-
-    Basic Pitch обязателен. Тип гитары и vision - необязательные модули: если они
-    недоступны или упали, результат всё равно выдаётся, а причина записывается в
-    notes.json (поле "modules"), чтобы интерфейс и отчёт не скрывали пропуск.
-    """
 
     def __init__(
         self,
@@ -42,8 +31,8 @@ class MidiTaskProcessor:
         ffmpeg_timeout: float,
         instrument: SideModule | None = None,
         vision: SideModule | None = None,
-        note_filter: dict | None = None,  # параметры filter_notes; None = фильтр выключен
-        pitch_offset: str | int = "auto",  # "auto" | число полутонов | 0
+        note_filter: dict | None = None,
+        pitch_offset: str | int = "auto",
         midi_written_pitch: bool = True,
         downloader: VideoDownloader | None = None,
         download_bytes_limit: int = 0,
@@ -155,11 +144,9 @@ class MidiTaskProcessor:
             for t in side:
                 t.cancel()
             await asyncio.gather(*side, return_exceptions=True)
-            # the uploaded video, the wav and the raw midi are no longer needed
             await asyncio.to_thread(self._files.remove_intermediate, task_id)
 
     async def _download(self, task_id: str, task: Task) -> Task:
-        """Скачивает видео по ссылке в input.bin и обновляет метаданные задачи."""
         if self._downloader is None:
             raise ProcessingError(
                 ErrorCode.UNSUPPORTED_SOURCE,
@@ -189,8 +176,6 @@ class MidiTaskProcessor:
             self._download_bytes_limit,
         )
 
-        # Метаданные источника могут врать (live, склеенные потоки) - проверяем
-        # уже скачанный файл тем же ffprobe, что и обычную загрузку.
         duration = await get_duration(self._files.input_path(task_id))
         if self._video_duration_limit > 0 and duration > self._video_duration_limit:
             raise ProcessingError(
@@ -218,7 +203,6 @@ class MidiTaskProcessor:
         filter_stats=None,
         offset_doc=None,
     ) -> None:
-        # MIDI собирается из отфильтрованных нот (а не из сырого вывода Basic Pitch)
         midi = pretty_midi.PrettyMIDI()
         inst = pretty_midi.Instrument(program=program_for(itype), name="Guitar")
         for n in notes:
@@ -236,10 +220,10 @@ class MidiTaskProcessor:
 
         doc = {
             "video": filename,
-            "instrument": instrument_info,  # {"type", "confidence"} или null
+            "instrument": instrument_info,
             "notes": notes,
-            "pitch_offset": offset_doc,  # сдвиг звука относительно пальцев
-            "filtering": filter_stats,  # сколько нот убрано и почему; null, если фильтр выключен
+            "pitch_offset": offset_doc,
+            "filtering": filter_stats,
             "modules": {
                 "audio": {"status": "ok"},
                 "instrument": _module_state(self._instrument, instrument),

@@ -1,5 +1,3 @@
-// Иконки в стиле макета: контурные, цвет берётся из currentColor.
-
 const base = {
   fill: 'none',
   stroke: 'currentColor',

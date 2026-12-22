@@ -3,12 +3,6 @@ from pathlib import Path
 
 
 class TaskFiles:
-    """Per-task working directory on the local filesystem.
-
-    Layout: <root>/<task_id>/{input.bin, audio.wav, raw.mid, result.mid, notes.json}
-    Replace with an S3 / shared-volume implementation once workers
-    move to separate machines.
-    """
 
     def __init__(self, root: Path) -> None:
         self._root = root

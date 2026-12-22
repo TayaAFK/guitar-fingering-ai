@@ -6,26 +6,22 @@ from src.media.pool import ProcessRunner
 
 logger = logging.getLogger(__name__)
 
-# Нота из аудио: (начало, конец, высота MIDI, громкость 0..1)
 NoteEvent = tuple[float, float, int, float]
 
 
 class Transcriber(ABC):
     @abstractmethod
-    async def transcribe(self, audio_path: Path, midi_path: Path) -> list[NoteEvent]:
-        """Записывает MIDI в midi_path и возвращает список нот."""
+    async def transcribe(self, audio_path: Path, midi_path: Path) -> list[NoteEvent]: ...
 
     @abstractmethod
     def close(self) -> None: ...
 
 
 def _warmup_worker() -> None:
-    """Инициализатор процесса: один раз загрузить TensorFlow/basic_pitch."""
-    import basic_pitch.inference  # noqa: F401
+    import basic_pitch.inference
 
 
 def _transcribe_to_midi(audio_path: str, midi_path: str, params: dict) -> list[NoteEvent]:
-    """Работает в дочернем процессе. Импорт ленивый, чтобы основной процесс был лёгким."""
     from basic_pitch.inference import predict
 
     _, midi_data, note_events = predict(audio_path, **params)
@@ -34,16 +30,15 @@ def _transcribe_to_midi(audio_path: str, midi_path: str, params: dict) -> list[N
 
 
 class BasicPitchTranscriber(Transcriber):
-    """Basic Pitch в общем пуле процессов (CPU-bound)."""
 
     def __init__(
         self,
         max_workers: int,
-        onset_threshold: float = 0.6,  # у Basic Pitch по умолчанию 0.5; выше - меньше лишних нот
-        frame_threshold: float = 0.35,  # по умолчанию 0.3
+        onset_threshold: float = 0.6,
+        frame_threshold: float = 0.35,
         minimum_note_length_ms: float = 120.0,
-        minimum_frequency: float | None = 38.0,  # ниже E1 баса (41 Гц) гитарных нот нет
-        maximum_frequency: float | None = 1400.0,  # выше 22-го лада 1-й струны (~1175 Гц) тоже
+        minimum_frequency: float | None = 38.0,
+        maximum_frequency: float | None = 1400.0,
     ) -> None:
         self._params = {
             "onset_threshold": onset_threshold,

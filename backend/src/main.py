@@ -12,5 +12,4 @@ if __name__ == "__main__":
         format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
     )
     settings = Settings()
-    # In-memory storage => a single process only.
     uvicorn.run(create_app(), host=settings.host, port=settings.port)

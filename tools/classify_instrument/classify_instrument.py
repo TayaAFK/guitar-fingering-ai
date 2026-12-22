@@ -9,13 +9,8 @@ import torch.nn.functional as F
 from PIL import Image
 from transformers import CLIPModel, CLIPProcessor
 
-# Можно попробовать "openai/clip-vit-large-patch14" для большего качества
-# MODEL_NAME = "openai/clip-vit-base-patch32"
 MODEL_NAME = "openai/clip-vit-large-patch14"
 
-# ------------------------------------------------------------
-# 1. Расширенные промпты: больше дискриминативных признаков
-# ------------------------------------------------------------
 PROMPT_TEMPLATES = {
     "acoustic": [
         "a photo of a steel-string acoustic guitar with a large hollow wooden body and a round soundhole",
@@ -99,7 +94,6 @@ def _extract_frames(video_path: str | Path, num_frames: int = 20) -> list[Image.
 
 
 def _apply_tta(image: Image.Image, mode: Literal["orig", "flip", "center_crop"]) -> Image.Image:
-    """Простые аугментации для TTA."""
     if mode == "orig":
         return image
     if mode == "flip":
@@ -125,7 +119,7 @@ def _encode_frames(
     for frame in frames:
         aug_embeds = []
         for mode in modes:
-            aug_img = _apply_tta(frame, mode)  # type: ignore[arg-type]
+            aug_img = _apply_tta(frame, mode)
             inputs = processor(images=[aug_img], return_tensors="pt")
             with torch.no_grad():
                 vision_out = model.vision_model(pixel_values=inputs["pixel_values"])
@@ -143,7 +137,6 @@ def _encode_texts(
 ) -> torch.Tensor:
     inputs = processor(text=texts, return_tensors="pt", padding=True, truncation=True)
     with torch.no_grad():
-        # Аналогично: text_model -> pooler_output -> text_projection.
         text_out = model.text_model(
             input_ids=inputs["input_ids"],
             attention_mask=inputs["attention_mask"],
@@ -153,8 +146,8 @@ def _encode_texts(
 
 
 def _topk_pool_similarity(
-    frame_embeds: torch.Tensor,   # (F, D)
-    text_embeds: torch.Tensor,    # (P, D)
+    frame_embeds: torch.Tensor,
+    text_embeds: torch.Tensor,
     model: CLIPModel,
     k: int = 4,
 ) -> torch.Tensor:
@@ -167,26 +160,15 @@ def _topk_pool_similarity(
 
 
 def classify_video(path: str | Path, top_k: int = 4) -> dict[str, str | float]:
-    """
-    Определяет тип гитары по видео с top-k агрегацией кадров,
-    TTA и softmax-калибровкой по промптам.
-    """
     frames = _extract_frames(path, num_frames=12)
     model, processor = _get_model_and_processor()
 
-    # 1. Визуальные эмбеддинги кадров (с TTA, только "orig" + "flip")
     frame_embeds = _encode_frames(frames, model, processor, use_tta=True)
 
-    # 2. Текстовые эмбеддинги всех промптов
     text_embeds = _encode_texts(ALL_PROMPTS, model, processor)
 
-    # 3. Top-k агрегация + softmax по промптам.
-    #    Возвращает вероятности (P,), сумма = 1.
     prompt_probs = _topk_pool_similarity(frame_embeds, text_embeds, model, k=top_k)
 
-    # 4. Суммируем вероятности по классам.
-    #    Так как сумма prompt_probs == 1, сумма по классам тоже == 1,
-    #    а confidence == вероятность лучшего класса.
     class_scores: dict[str, float] = {}
     for prompt_idx, cls in enumerate(PROMPT_TO_CLASS):
         class_scores[cls] = class_scores.get(cls, 0.0) + float(prompt_probs[prompt_idx])
@@ -200,10 +182,6 @@ def classify_video(path: str | Path, top_k: int = 4) -> dict[str, str | float]:
         "confidence": round(float(confidence), 2),
     }
 
-
-# =====================================================================
-# Локальная проверка (без изменений в логике сверки)
-# =====================================================================
 
 def _normalize_name(name: str) -> str:
     name = str(name).strip().replace("\\", "/").split("/")[-1]
@@ -256,7 +234,6 @@ if __name__ == "__main__":
         print(f"\nФайл с эталонами '{file_for_check}' не найден.")
 
     if data_for_check:
-        # 1. Пары (ожидаемое, предсказанное) + построчный лог
         pairs: list[tuple[str, str]] = []
         for name_song, verdict in results.items():
             key = _normalize_name(name_song)
@@ -279,9 +256,6 @@ if __name__ == "__main__":
             accuracy = correct / total
             print(f"\nОбщая точность (accuracy): {correct}/{total} = {accuracy:.2%}")
 
-            # 2. Метрики по классам
-            #    Precision = TP / (TP + FP) — доля правильных среди предсказаний класса
-            #    Recall    = TP / (TP + FN) — per-class accuracy, доля найденных экземпляров
             classes = sorted({c for exp, pred in pairs for c in (exp, pred)})
             metrics: dict[str, dict] = {}
             for cls in classes:
@@ -298,7 +272,6 @@ if __name__ == "__main__":
                     "precision": precision, "recall": recall, "f1": f1,
                 }
 
-            # 3. Таблица по классам
             print("\n" + "=" * 72)
             print("Метрики по классам:")
             print("  Precision — точность предсказаний класса (доля верных среди всех,")
@@ -314,7 +287,6 @@ if __name__ == "__main__":
                       f"{m['f1']:>8.2f}{m['support']:>10d}"
                       f"{m['tp']:>6d}{m['fp']:>6d}{m['fn']:>6d}")
 
-            # macro avg — только по классам, реально присутствующим в эталоне
             present = [c for c in classes if metrics[c]["support"] > 0]
             if present:
                 macro_p = sum(metrics[c]["precision"] for c in present) / len(present)
@@ -325,7 +297,6 @@ if __name__ == "__main__":
                       f"{macro_f:>8.2f}{total:>10d}")
             print("=" * 72)
 
-            # 4. Confusion matrix
             print("\nConfusion matrix (строки = ожидаемое, столбцы = предсказано):")
             w = max(10, max(len(c) for c in classes) + 2)
             print(" " * w + "".join(c.rjust(w) for c in classes))

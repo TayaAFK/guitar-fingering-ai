@@ -1,4 +1,3 @@
-"""Конвейер с подключёнными модулями (на заглушках): тип гитары, vision, отказ vision."""
 import time
 from pathlib import Path
 
@@ -47,7 +46,6 @@ def test_instrument_and_vision_are_used(monkeypatch, tmp_path):
     assert doc["modules"]["vision"]["status"] == "ok"
     assert doc["modules"]["vision"]["hand_found_pct"] == 100
     assert any(n["method"] == "vision" for n in doc["notes"])
-    # MIDI получил программу электрогитары
     path = tmp_path / "r.mid"
     path.write_bytes(midi)
     assert {i.program for i in pretty_midi.PrettyMIDI(str(path)).instruments} == {27}

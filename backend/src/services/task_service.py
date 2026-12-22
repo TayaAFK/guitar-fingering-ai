@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 
 class TaskService:
-    """What the HTTP layer talks to."""
 
     def __init__(
         self,
@@ -76,7 +75,6 @@ class TaskService:
         return task
 
     async def submit_url(self, url: str, head_side: str = "left") -> Task:
-        """Создаёт задачу по ссылке; скачивание выполнит воркер."""
         if not self._url_import_enabled:
             raise ProcessingError(ErrorCode.UNSUPPORTED_SOURCE, "Importing by URL is disabled")
 

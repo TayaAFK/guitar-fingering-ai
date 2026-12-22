@@ -83,7 +83,7 @@ def describe(task: Task) -> str:
         case TaskStatus.QUEUED:
             return "Waiting in the queue"
         case TaskStatus.PROCESSING:
-            return _STAGE_MESSAGES.get(task.stage, "Processing")  # type: ignore[arg-type]
+            return _STAGE_MESSAGES.get(task.stage, "Processing")
         case TaskStatus.COMPLETED:
             return "The MIDI file is ready"
         case TaskStatus.FAILED:

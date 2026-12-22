@@ -9,12 +9,6 @@ logger = logging.getLogger(__name__)
 
 
 class ProcessRunner:
-    """Пул процессов для тяжёлых CPU-задач (TensorFlow, PyTorch, MediaPipe).
-
-    "spawn" безопаснее "fork" для TF/PyTorch и многопоточного родителя.
-    Процессы создаются лениво при первом запуске. Если дочерний процесс упал
-    (например, нехватка памяти), пул пересоздаётся.
-    """
 
     def __init__(self, max_workers: int, initializer: Callable[[], None] | None = None) -> None:
         self._max_workers = max_workers

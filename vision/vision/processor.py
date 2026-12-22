@@ -18,7 +18,6 @@ def _resize(frame, max_width: int):
 
 
 def _sample_frames(cap, n: int, max_width: int) -> list:
-    """n равномерных кадров по всему ролику (для голосования по числу ладов)."""
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     if total <= 0:
         return []
@@ -37,10 +36,10 @@ def _pt(p):
 
 def _draw(frame, rec, dbg, t, thin_side):
     neck = dbg["neck"]
-    if dbg.get("quad") is not None:                                # маска YOLO -> четырёхугольник
+    if dbg.get("quad") is not None:
         cv2.polylines(frame, [np.round(dbg["quad"]).astype(np.int32)], True, (255, 128, 0), 1)
     if neck is not None:
-        for n, (a, b) in neck.fret_lines():                        # где модель считает лады
+        for n, (a, b) in neck.fret_lines():
             cv2.line(frame, _pt(a), _pt(b), (255, 255, 0), 1)
             if n % 2 == 1 or n == neck.visible_frets:
                 cv2.putText(frame, str(n), (_pt(a)[0], _pt(a)[1] - 4), cv2.FONT_HERSHEY_SIMPLEX,
@@ -49,15 +48,14 @@ def _draw(frame, rec, dbg, t, thin_side):
         for i, (a, b) in enumerate(neck.string_lines(thin_side), start=1):
             cv2.line(frame, _pt(a), _pt(b), (0, 215, 255) if i == 1 else (0, 140, 255), 1)
             cv2.putText(frame, str(i), _pt(b), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 215, 255), 1)
-        cv2.circle(frame, _pt(neck.p0), 6, (0, 0, 255), -1)       # u = 0 (порожек)
+        cv2.circle(frame, _pt(neck.p0), 6, (0, 0, 255), -1)
         cv2.putText(frame, "u=0", _pt(neck.p0), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
-        cv2.circle(frame, _pt(neck.p1), 6, (255, 0, 255), -1)     # u = 1 (12-й лад)
+        cv2.circle(frame, _pt(neck.p1), 6, (255, 0, 255), -1)
         cv2.putText(frame, "u=1", _pt(neck.p1), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 0, 255), 1)
     for name, (p, f) in dbg["tips"].items():
         cv2.circle(frame, _pt(p), 5, (255, 0, 0), -1)
         cv2.putText(frame, f"{name[0]} f{f['fret_est']} s{f['string_est']}",
                     (int(p[0]) + 6, int(p[1]) - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
-    # панель с данными кадра (то, что попадёт в JSON)
     lines = [f"t={t:.2f}  neck={str(rec['neck']).lower()}  hand={str(rec['hand']).lower()}  conf={rec['conf']}"
              + (f"  frets={neck.visible_frets}" if neck is not None else "")]
     if rec["fingers"]:
@@ -75,13 +73,6 @@ def _draw(frame, rec, dbg, t, thin_side):
 def analyze_video(path, fps_step: int = 2, annotated_path: Optional[str] = None, *,
                   model_path=None, head_side: str = "left", thin_side: Optional[str] = None,
                   max_width: int = 960, neck_model_path=None, visible_frets: int = 12) -> dict:
-    """Возвращает {"video": ..., "fps": ..., "frames": [...]} по контракту 2.3.
-
-    Каждый кадр: {"t", "neck", "hand", "conf", "fingers": {index|middle|ring|pinky:
-    {"fret_est", "string_est"}}}. Нет грифа/руки -> флаг false, fingers = null.
-    Видео с разметкой пишется только если задан annotated_path.
-    fps_step: обрабатывать каждый N-й кадр. "fps" в ответе — fps исходного видео.
-    """
     if fps_step < 1:
         raise ValueError("fps_step должен быть >= 1")
     path = Path(path)
@@ -92,7 +83,7 @@ def analyze_video(path, fps_step: int = 2, annotated_path: Optional[str] = None,
 
     detector = GuitarVisionDetector(model_path, head_side=head_side, thin_side=thin_side,
                                     neck_model_path=neck_model_path, visible_frets=visible_frets)
-    neck_every = max(1, round(0.5 * fps / fps_step))   # искать гриф примерно раз в 0.5 с
+    neck_every = max(1, round(0.5 * fps / fps_step))
     result = {"video": Path(path).name, "fps": round(fps, 3), "frames": []}
     probes = _sample_frames(cap, 30, max_width)
     if probes:
@@ -102,7 +93,7 @@ def analyze_video(path, fps_step: int = 2, annotated_path: Optional[str] = None,
     writer = None
     idx, processed = -1, 0
     try:
-        while cap.grab():                               # grab() пропускает ненужные кадры дёшево
+        while cap.grab():
             idx += 1
             if idx % fps_step:
                 continue
@@ -110,7 +101,7 @@ def analyze_video(path, fps_step: int = 2, annotated_path: Optional[str] = None,
             if not ok:
                 break
             frame = _resize(frame, max_width)
-            ts_ms = int(round(idx * 1000.0 / fps))      # строго возрастает -> требование MediaPipe
+            ts_ms = int(round(idx * 1000.0 / fps))
             rec, dbg = detector.analyze_frame(frame, ts_ms, update_neck=(processed % neck_every == 0))
             t = round(idx / fps, 2)
             result["frames"].append({"t": t, **rec})
@@ -133,7 +124,6 @@ def analyze_video(path, fps_step: int = 2, annotated_path: Optional[str] = None,
 
 
 def process_video(video_path, output_json_path, output_video_path=None, fps_step: int = 2, **kw) -> dict:
-    """Обёртка для обратной совместимости: analyze_video + запись JSON (папка создаётся сама)."""
     result = analyze_video(video_path, fps_step=fps_step, annotated_path=output_video_path, **kw)
     out = Path(output_json_path)
     out.parent.mkdir(parents=True, exist_ok=True)

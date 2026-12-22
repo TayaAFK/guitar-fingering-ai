@@ -19,7 +19,6 @@ const STEPS = [
   { label: 'Подбор струн и ладов', Icon: FretsIcon },
 ]
 
-// По ссылке браузер ничего не отправляет: сначала очередь, потом сервер скачивает видео.
 const URL_STEPS = [STEPS[1], { label: 'Скачивание видео', Icon: DownloadIcon }, ...STEPS.slice(2)]
 
 const BADGES = { done: CheckBadge, current: PlayBadge, waiting: ClockBadge }
@@ -29,7 +28,7 @@ export default function App() {
   const [s, setS] = useState({ phase: 'idle' })
   const [downloadError, setDownloadError] = useState(null)
   const [downloading, setDownloading] = useState(false)
-  const [neckSide, setNeckSide] = useState('left') // где гриф на видео: 'left' | 'right' (уходит на backend как head_side)
+  const [neckSide, setNeckSide] = useState('left')
   const [link, setLink] = useState('')
   const [sendingLink, setSendingLink] = useState(false)
   const runId = useRef(0)
@@ -92,9 +91,9 @@ export default function App() {
         fails = 0
         if (st.status === 'done') {
           let notes = null
-          try { notes = await getNotes(taskId) } catch { /* без таблицы тоже можно скачать .mid */ }
+          try { notes = await getNotes(taskId) } catch {}
           if (stopped) return
-          // для ссылки название ролика присылает backend
+
           const name = st.filename?.replace(/\.[^.]+$/, '') || baseName
           setS({ phase: 'done', taskId, baseName: name, notes })
         } else if (st.status === 'error') {
@@ -172,7 +171,6 @@ export default function App() {
     </main>
   )
 }
-
 
 function UploadScreen({ error, onFile, neckSide, onNeckSide, link, onLink, onSubmitLink, sendingLink }) {
   const inputRef = useRef(null)
@@ -259,8 +257,6 @@ function UploadScreen({ error, onFile, neckSide, onNeckSide, link, onLink, onSub
   )
 }
 
-
-// Переключатель «гриф слева / справа». Пока без функционала: значение хранится в App и никуда не отправляется.
 const NECK_OPTIONS = [
   { value: 'left', label: 'Слева' },
   { value: 'right', label: 'Справа' },
@@ -296,7 +292,6 @@ function NeckSwitch({ value, onChange }) {
     </div>
   )
 }
-
 
 function ProgressScreen({ s }) {
   const current = s.phase === 'uploading' ? 0 : s.stage
@@ -353,7 +348,6 @@ function ProgressScreen({ s }) {
     </section>
   )
 }
-
 
 const INSTRUMENT_NAMES = {
   acoustic: 'акустическая гитара',

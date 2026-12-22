@@ -1,40 +1,7 @@
-// Всё общение с backend — в этом файле: три функции.
-//   uploadVideo(file, onProgress, headSide) -> { taskId }
-//   getStatus(taskId)             -> { status, stage?, message? }
-//   getNotes(taskId)              -> { instrument, notes, modules } (docs/note_format.md)
-//   downloadResult(taskId, name)  -> скачивает .mid
-//
-// Адрес backend задаётся переменной VITE_API_URL (см. .env.example).
-// Если она пустая, запросы идут на тот же адрес, откуда открыта страница:
-//   • в разработке их пересылает Vite (прокси в vite.config.js);
-//   • в проде страницу и API отдаёт сам backend (папка frontend/dist).
-
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
-/* ───────────── Нормализованный ответ статуса ─────────────
-   status: 'processing' | 'done' | 'error'
-   stage:  номер шага на экране (индекс в STEPS из App.jsx)
-   message — текст ошибки от backend
-*/
-
-/* ───────────── API backend (FastAPI) ─────────────
-   POST /upload       multipart, поле "file" -> 202 { task_id, status, ... }
-   GET  /status/{id}  -> { status: queued|processing|completed|failed,
-                           stage: extracting_audio|transcribing|fusing|null,
-                           error: { code, message } | null, ... }
-   GET  /notes/{id}   -> JSON: тип гитары, ноты со струной и ладом, состояние модулей
-   GET  /result/{id}  -> файл .mid. 409 — ещё не готов, 404 — не найдена или
-                         истекла (результат хранится около часа), 422/500 — обработка не удалась
-*/
-
-// Статус backend -> шаг на экране (индекс в STEPS из App.jsx):
-// 0 «Загрузка видео» (идёт в браузере), 1 «Ожидание в очереди» (queued),
-// 2 «Извлечение звука» (extracting_audio), 3 «Анализ звука и видео» (transcribing),
-// 4 «Подбор струн и ладов» (fusing).
-// По ссылке первые два шага другие: 0 «Ожидание в очереди», 1 «Скачивание видео».
 const STAGE_TO_STEP = { queued: 1, processing: 2, downloading: 1, extracting_audio: 2, transcribing: 3, fusing: 4 }
 
-// Коды ошибок обработки (ErrorCode в backend) -> понятный текст.
 const ERROR_TEXTS = {
   invalid_media: 'Файл повреждён или это не видео. Попробуйте другой файл.',
   no_audio_track: 'В видео нет звуковой дорожки. Загрузите ролик со звуком.',
@@ -51,8 +18,6 @@ const ERROR_TEXTS = {
   internal_error: 'Ошибка на сервере. Попробуйте ещё раз позже.',
 }
 
-// Backend принимает только video/mp4 и video/quicktime, а браузер (особенно на Windows)
-// иногда не заполняет тип .mov-файла — тогда подставляем его по расширению.
 const MIME_BY_EXT = { mp4: 'video/mp4', mov: 'video/quicktime' }
 function withMime(file) {
   if (file.type) return file
@@ -65,7 +30,7 @@ function uploadErrorText(status, responseText) {
   try {
     const d = JSON.parse(responseText).detail
     detail = typeof d === 'string' ? d : (d?.message ?? '')
-  } catch { /* тело не JSON — не страшно */ }
+  } catch {}
 
   if (status === 400) {
     if (/duration/i.test(detail)) {
@@ -79,7 +44,7 @@ function uploadErrorText(status, responseText) {
   }
   if (status === 422) {
     let code = ''
-    try { code = JSON.parse(responseText).detail?.code } catch { /* не JSON */ }
+    try { code = JSON.parse(responseText).detail?.code } catch {}
     return ERROR_TEXTS[code] || 'Файл не удалось прочитать как видео. Попробуйте другой файл.'
   }
   if (status === 413) return 'Файл слишком большой для сервера.'
@@ -87,8 +52,6 @@ function uploadErrorText(status, responseText) {
   if (status === 503) return 'Сервер сейчас занят. Попробуйте ещё раз через минуту.'
   return `Сервер вернул ошибку (код ${status}). Попробуйте позже.`
 }
-
-/* ───────────── Публичные функции ───────────── */
 
 export function uploadVideo(file, onProgress, headSide = 'left') {
   return new Promise((resolve, reject) => {
@@ -114,7 +77,7 @@ export function uploadVideo(file, onProgress, headSide = 'left') {
     xhr.onerror = () => reject(new Error('Нет соединения с сервером. Проверьте, что backend запущен, и попробуйте снова.'))
     const body = new FormData()
     body.append('file', withMime(file), file.name)
-    body.append('head_side', headSide) // где гриф на видео: left | right
+    body.append('head_side', headSide)
     xhr.send(body)
   })
 }
@@ -134,12 +97,12 @@ export async function uploadVideoUrl(url, headSide = 'left') {
   if (res.status === 404) throw new Error('Загрузка по ссылке отключена на сервере. Загрузите файл.')
   if (res.status === 422) {
     let code
-    try { code = JSON.parse(text).detail?.code } catch { /* не JSON */ }
+    try { code = JSON.parse(text).detail?.code } catch {}
     throw new Error(ERROR_TEXTS[code] || 'Проверьте ссылку: сервер не смог её принять.')
   }
   if (!res.ok) throw new Error(uploadErrorText(res.status, text))
   let taskId
-  try { taskId = JSON.parse(text).task_id } catch { /* не JSON */ }
+  try { taskId = JSON.parse(text).task_id } catch {}
   if (!taskId) throw new Error('Сервер вернул неожиданный ответ. Попробуйте ещё раз.')
   return { taskId: String(taskId) }
 }
@@ -165,9 +128,6 @@ export async function downloadResult(taskId, fileName = 'result.mid') {
   saveBlob(await res.blob(), fileName)
 }
 
-/* ───────────── Вспомогательное ───────────── */
-
-// Единственное место, где ответ backend приводится к формату фронтенда.
 function normalizeStatus(raw) {
   switch (raw.status) {
     case 'completed':

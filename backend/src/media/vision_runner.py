@@ -1,13 +1,3 @@
-"""Мост между backend и модулем vision (рука + гриф, автор: Кривелева Катерина).
-
-Модуль vision лежит в <repo>/vision и не является пакетом backend, поэтому его
-папка добавляется в sys.path внутри дочернего процесса. Для работы нужны:
-  vision/data/hand_landmarker.task  - модель рук MediaPipe
-  vision/models/neck.pt             - веса YOLO-seg для грифа
-  pip-пакеты mediapipe, opencv-python, ultralytics (uv sync --extra vision)
-Если чего-то нет, vision помечается недоступным, а конвейер работает без него.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -31,7 +21,6 @@ def check_available(vision_dir: Path) -> tuple[bool, str]:
 
 
 def analyze(video_path: str, vision_dir: str, head_side: str, fps_step: int) -> dict:
-    """Работает в дочернем процессе. -> {"video", "fps", "frames": [...]}."""
     root = Path(vision_dir)
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
